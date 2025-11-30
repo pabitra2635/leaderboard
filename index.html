@@ -245,14 +245,18 @@
                     <button id="login-button" class="btn-primary text-sm px-5 py-2 shadow-none">
                         <i class="fa-brands fa-google mr-2"></i> Login
                     </button>
-                    <div id="user-info" class="hidden items-center gap-3 bg-slate-800/50 pl-3 pr-4 py-1.5 rounded-full border border-slate-700">
+                    <!-- User Info Section (Hidden by default) -->
+                    <div id="user-info" class="hidden items-center gap-3 bg-slate-800/50 pl-3 pr-2 py-1.5 rounded-full border border-slate-700">
                         <div id="header-user-avatar-container" class="w-8 h-8 rounded-full bg-gradient-to-br from-green-400 to-emerald-600 flex items-center justify-center text-white font-bold text-xs shadow-lg overflow-hidden">
                             <i class="fa-solid fa-user"></i>
                         </div>
-                        <div class="flex flex-col">
+                        <div class="flex flex-col mr-2">
                             <span id="user-display-name" class="text-white text-xs font-bold leading-tight">User</span>
                             <span class="text-[10px] text-green-400 leading-tight">Online</span>
                         </div>
+                        <button id="logout-button" class="text-slate-400 hover:text-red-400 p-1.5 transition-colors" title="Logout">
+                            <i class="fa-solid fa-right-from-bracket"></i>
+                        </button>
                     </div>
                 </div>
 
@@ -269,15 +273,22 @@
                 <a href="leaderboard.html" class="block px-4 py-3 rounded-xl bg-cyan-500/10 text-accent-sky font-bold"><i class="fa-solid fa-trophy w-6"></i> Leaderboards</a>
                 <a href="chat.html" class="block px-4 py-3 rounded-xl text-gray-300 hover:text-white hover:bg-slate-800/50 transition-all"><i class="fa-solid fa-comments w-6"></i> Chatbox</a>
                 <div class="h-px bg-slate-700/50 my-2"></div>
+                
                 <button id="mobile-login-button" class="w-full text-left px-4 py-3 rounded-xl text-gray-300 hover:text-white hover:bg-slate-800/50 font-medium">
                     <i class="fa-brands fa-google w-6 text-accent-sky"></i> Login with Google
                 </button>
-                <div id="mobile-user-info" class="hidden px-4 py-3 flex items-center justify-between">
-                    <div class="flex items-center gap-3">
-                        <div id="mobile-avatar-container" class="w-8 h-8 rounded-full overflow-hidden">
-                            <span class="w-full h-full bg-green-500 block"></span>
+                
+                <div id="mobile-user-info" class="hidden flex-col">
+                    <div class="px-4 py-3 flex items-center justify-between">
+                        <div class="flex items-center gap-3">
+                            <div id="mobile-avatar-container" class="w-8 h-8 rounded-full overflow-hidden">
+                                <span class="w-full h-full bg-green-500 block"></span>
+                            </div>
+                            <div id="mobile-user-display-name" class="font-bold text-white"></div>
                         </div>
-                        <div id="mobile-user-display-name" class="font-bold text-white"></div>
+                        <button id="mobile-logout-button" class="text-red-400 text-sm font-bold border border-red-500/30 bg-red-500/10 px-3 py-1 rounded-lg">
+                            Logout
+                        </button>
                     </div>
                 </div>
             </div>
@@ -333,9 +344,9 @@
                 </div>
                 <h3 class="text-xl font-bold text-white mb-2">Access Restricted</h3>
                 <p class="text-slate-400 mb-6">Log in with your Google account to view global rankings and compete.</p>
-                <a href="index.html?login=true" class="btn-primary inline-block w-full">
+                <button id="prompt-login-btn" class="btn-primary inline-block w-full">
                     Login Now
-                </a>
+                </button>
             </div>
 
             <div id="loading-indicator" class="hidden flex flex-col items-center justify-center py-12">
@@ -487,16 +498,34 @@
    <script type="module">
         // --- FIREBASE IMPORTS ---
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-        import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+        import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
         import { getFirestore, doc, getDoc, setDoc, onSnapshot, updateDoc, deleteDoc, collection, query, where, serverTimestamp, getDocs } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
         
-        // --- CONFIG IMPORT ---
-        import { fbxConfig } from "./firebase_config.js"; 
+        // --- CONFIGURATION ---
+        // REPLACE THE OBJECT BELOW WITH YOUR ACTUAL FIREBASE CONFIG FROM CONSOLE
+        const fbxConfig = {
+            apiKey: "YOUR_API_KEY_HERE",
+            authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
+            projectId: "YOUR_PROJECT_ID",
+            storageBucket: "YOUR_PROJECT_ID.appspot.com",
+            messagingSenderId: "YOUR_SENDER_ID",
+            appId: "YOUR_APP_ID"
+        };
+        // -----------------------
 
         // --- FIREBASE CONFIGURATION ---
-        const app = initializeApp(fbxConfig);
-        const auth = getAuth(app);
-        const db = getFirestore(app);
+        // Initialize only if config is valid (simple check)
+        let app, auth, db;
+        try {
+            if (fbxConfig.apiKey === "YOUR_API_KEY_HERE") {
+                console.warn("Please update the fbxConfig object in the script tag with your Firebase credentials.");
+            }
+            app = initializeApp(fbxConfig);
+            auth = getAuth(app);
+            db = getFirestore(app);
+        } catch (e) {
+            console.error("Firebase Initialization Error:", e);
+        }
 
         document.addEventListener('DOMContentLoaded', () => {
             // ... (Avatar & Initials functions) ...
@@ -518,18 +547,24 @@
                 userInfo: document.getElementById('user-info'),
                 userName: document.getElementById('user-display-name'),
                 userAvatarContainer: document.getElementById('header-user-avatar-container'),
+                logoutBtn: document.getElementById('logout-button'),
+                
                 mobileMenuBtn: document.getElementById('mobile-menu-button'),
                 mobileMenu: document.getElementById('mobile-menu'),
                 mobileLogin: document.getElementById('mobile-login-button'),
                 mobileUserInfo: document.getElementById('mobile-user-info'),
                 mobileUserName: document.getElementById('mobile-user-display-name'),
                 mobileAvatarContainer: document.getElementById('mobile-avatar-container'),
+                mobileLogoutBtn: document.getElementById('mobile-logout-button'),
+
                 grid: document.getElementById('global-leaderboard-grid'),
                 loader: document.getElementById('loading-indicator'),
                 content: document.getElementById('global-leaderboard-content'),
                 error: document.getElementById('global-leaderboard-error'),
                 empty: document.getElementById('no-scores-message'),
                 loginPrompt: document.getElementById('login-prompt'),
+                promptLoginBtn: document.getElementById('prompt-login-btn'),
+                
                 userIdBar: document.getElementById('user-id-display'),
                 seasonModal: document.getElementById('season-modal'),
                 rulesModal: document.getElementById('rules-modal'),
@@ -565,30 +600,21 @@
                         });
                     } catch (err) {
                         console.log('Share canceled or failed', err);
-                        // Optional: you could fallback to modal here if you wanted, 
-                        // but usually cancel doesn't need fallback.
                     }
                 } else {
-                    // Fallback for desktop/unsupported browsers
                     toggleModal(els.inviteModal, true);
                 }
             };
             
             document.getElementById('close-invite-modal').onclick = () => toggleModal(els.inviteModal, false);
             
-            // Close modal when clicking outside
             [els.seasonModal, els.rulesModal, els.inviteModal].forEach(m => {
                 m.onclick = (e) => { if(e.target === m) toggleModal(m, false); };
             });
 
-            // ---------------------------------------------------------
-            // ⭐ AUTO-OPEN PRIZE POPUP AFTER 3 SECONDS ⭐
-            // ---------------------------------------------------------
             setTimeout(() => {
                 toggleModal(els.seasonModal, true);
             }, 3000); 
-            // ---------------------------------------------------------
-
 
             const updateHeaderAvatar = (user) => { 
                 const photo = user.dbPhoto || user.photoURL;
@@ -697,24 +723,118 @@
                         }
                         html += `</ul></div></div>`; els.grid.innerHTML += html;
                     });
-                } catch (e) { console.error(e); if(e.code === 'permission-denied') { permissionError = true; } else { els.error.style.display = 'block'; } } finally { els.loader.style.display = 'none'; if(permissionError) { els.loginPrompt.style.display = 'block'; } else if (hasData) { els.content.style.display = 'block'; } else if (!hasData && !permissionError) { els.empty.style.display = 'block'; } }
+                } catch (e) { 
+                    console.error(e); 
+                    if(e.code === 'permission-denied') { 
+                        permissionError = true; 
+                    } else { 
+                        els.error.style.display = 'block'; 
+                    } 
+                } finally { 
+                    els.loader.style.display = 'none'; 
+                    if(permissionError) { 
+                        els.loginPrompt.style.display = 'block'; 
+                    } else if (hasData) { 
+                        els.content.style.display = 'block'; 
+                    } else if (!hasData && !permissionError) { 
+                        els.empty.style.display = 'block'; 
+                    } 
+                }
+            };
+
+            // --- AUTHENTICATION FUNCTIONS ---
+            const handleGoogleLogin = async () => {
+                if(!auth) { alert("Firebase Config missing!"); return; }
+                const provider = new GoogleAuthProvider();
+                try {
+                    await signInWithPopup(auth, provider);
+                    // Auth state change listener will handle the UI updates
+                } catch (error) {
+                    console.error("Login Error:", error);
+                    alert("Login Failed: " + error.message);
+                }
+            };
+
+            const handleLogout = async () => {
+                if(!auth) return;
+                try {
+                    await signOut(auth);
+                    // Auth state change listener will handle the UI updates
+                } catch (error) {
+                    console.error("Logout Error:", error);
+                }
             };
 
             // --- Auth Listener ---
-            onAuthStateChanged(auth, async (user) => {
-                if(user) {
-                    currentUser = user;
-                    try { const userDoc = await getDoc(doc(db, 'users', user.uid)); if(userDoc.exists() && userDoc.data().photoURL) { currentUser.dbPhoto = userDoc.data().photoURL; } } catch(e) { console.log("User doc fetch error", e); }
-                    els.desktopLogin.classList.add('hidden'); els.userInfo.classList.remove('hidden'); els.userInfo.classList.add('flex'); els.userName.textContent = user.displayName || "Gamer"; updateHeaderAvatar(currentUser); els.mobileLogin.classList.add('hidden'); els.mobileUserInfo.classList.remove('hidden'); els.mobileUserInfo.classList.add('flex'); els.mobileUserName.textContent = user.displayName || "Gamer"; els.userIdBar.style.display = 'block'; els.userIdBar.textContent = `PLAYER ID: ${user.uid}`; const baseUrl = window.location.href.split('/').slice(0,-1).join('/') + '/index.html'; document.getElementById('referral-link-input').value = `${baseUrl}?ref=${user.uid}`; setupBadgeSystem(user); renderLeaderboards(currentUser);
-                } else {
-                    currentUser = null; els.desktopLogin.classList.remove('hidden'); els.userInfo.classList.add('hidden'); els.userInfo.classList.remove('flex'); els.mobileLogin.classList.remove('hidden'); els.mobileUserInfo.classList.add('hidden'); els.mobileUserInfo.classList.remove('flex'); els.userIdBar.style.display = 'none'; document.getElementById('referral-link-input').value = "Login to generate link"; els.badgeActionContainer.innerHTML = '<p class="text-xs text-slate-400 italic">Login to claim rewards</p>'; renderLeaderboards(null);
-                }
-            });
+            if(auth) {
+                onAuthStateChanged(auth, async (user) => {
+                    if(user) {
+                        currentUser = user;
+                        // Store user data in 'users' collection for global avatar usage
+                        try { 
+                            const userRef = doc(db, 'users', user.uid);
+                            const userDoc = await getDoc(userRef); 
+                            
+                            if(userDoc.exists() && userDoc.data().photoURL) { 
+                                currentUser.dbPhoto = userDoc.data().photoURL; 
+                            } else {
+                                // Update/Set user data if missing
+                                setDoc(userRef, {
+                                    uid: user.uid,
+                                    email: user.email,
+                                    displayName: user.displayName,
+                                    photoURL: user.photoURL,
+                                    lastSeen: serverTimestamp()
+                                }, { merge: true });
+                            }
+                        } catch(e) { console.log("User doc fetch error", e); }
+
+                        // Update UI
+                        els.desktopLogin.classList.add('hidden'); 
+                        els.userInfo.classList.remove('hidden'); 
+                        els.userInfo.classList.add('flex'); 
+                        els.userName.textContent = user.displayName || "Gamer"; 
+                        updateHeaderAvatar(currentUser); 
+                        
+                        els.mobileLogin.classList.add('hidden'); 
+                        els.mobileUserInfo.classList.remove('hidden'); 
+                        els.mobileUserInfo.classList.add('flex'); 
+                        els.mobileUserName.textContent = user.displayName || "Gamer"; 
+                        
+                        els.userIdBar.style.display = 'block'; 
+                        els.userIdBar.textContent = `PLAYER ID: ${user.uid}`; 
+                        const baseUrl = window.location.href.split('?')[0]; 
+                        document.getElementById('referral-link-input').value = `${baseUrl}?ref=${user.uid}`; 
+                        
+                        setupBadgeSystem(user); 
+                        renderLeaderboards(currentUser);
+                    } else {
+                        currentUser = null; 
+                        els.desktopLogin.classList.remove('hidden'); 
+                        els.userInfo.classList.add('hidden'); 
+                        els.userInfo.classList.remove('flex'); 
+                        
+                        els.mobileLogin.classList.remove('hidden'); 
+                        els.mobileUserInfo.classList.add('hidden'); 
+                        els.mobileUserInfo.classList.remove('flex'); 
+                        
+                        els.userIdBar.style.display = 'none'; 
+                        document.getElementById('referral-link-input').value = "Login to generate link"; 
+                        els.badgeActionContainer.innerHTML = '<p class="text-xs text-slate-400 italic">Login to claim rewards</p>'; 
+                        
+                        renderLeaderboards(null);
+                    }
+                });
+            }
+
+            // Bind Login/Logout Actions
+            els.desktopLogin.onclick = handleGoogleLogin;
+            els.mobileLogin.onclick = handleGoogleLogin;
+            els.promptLoginBtn.onclick = handleGoogleLogin;
             
-            // Login & Share
-            const doLogin = () => window.location.href = 'index.html?login=true';
-            els.desktopLogin.onclick = doLogin;
-            els.mobileLogin.onclick = doLogin;
+            if(els.logoutBtn) els.logoutBtn.onclick = handleLogout;
+            if(els.mobileLogoutBtn) els.mobileLogoutBtn.onclick = handleLogout;
+
             document.getElementById('copy-link-btn').onclick = async () => { const input = document.getElementById('referral-link-input'); try { await navigator.clipboard.writeText(input.value); document.getElementById('copy-link-btn').innerText = "COPIED!"; setTimeout(() => document.getElementById('copy-link-btn').innerText = "Copy Referral Link", 2000); } catch(e) { input.select(); document.execCommand('copy'); } };
         });
     </script>
